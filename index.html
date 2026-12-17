@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>เข้าสู่ระบบ | Smart Farm</title>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="login-wrap">
+  <form class="login-card" id="loginForm" autocomplete="off">
+    <div class="logo">🌱</div>
+    <h1>Smart Farm</h1>
+    <p class="sub">ระบบฟาร์มอัจฉริยะ — กรุณาเข้าสู่ระบบ</p>
+
+    <div class="field">
+      <label for="user">ชื่อผู้ใช้ (User)</label>
+      <input id="user" type="text" placeholder="กรอกชื่อผู้ใช้" required>
+    </div>
+    <div class="field">
+      <label for="pass">รหัสผ่าน (Password)</label>
+      <input id="pass" type="password" placeholder="กรอกรหัสผ่าน" required>
+    </div>
+
+    <button class="btn btn-primary" id="loginBtn" type="submit">เข้าสู่ระบบ</button>
+    <div class="msg" id="msg"></div>
+    <a class="back-link" id="resetLink" style="display:none">↩ ล้างข้อมูลและกรอกใหม่</a>
+  </form>
+</div>
+
+<script src="config.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+
+// ถ้าเข้าสู่ระบบอยู่แล้ว ให้ไปหน้า dashboard เลย
+if (sessionStorage.getItem("sf_login") === "1") location.replace("dashboard.html");
+
+async function getPin(pin){
+  const url = `${CONFIG.BLYNK_SERVER}/external/api/get?token=${CONFIG.BLYNK_TOKEN}&${pin}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("HTTP " + res.status + " (" + pin + "): " + (await res.text()).slice(0,120));
+  let t = (await res.text()).trim();
+  try { const j = JSON.parse(t); t = Array.isArray(j) ? String(j[0]) : String(j); } catch(e){}
+  return t;
+}
+
+function showMsg(text, type){ const m=$("msg"); m.textContent=text; m.className="msg "+type; }
+
+$("loginForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const btn = $("loginBtn");
+  btn.disabled = true; btn.textContent = "กำลังตรวจสอบ...";
+  showMsg("", "");
+  try{
+    const [u, p] = await Promise.all([getPin(CONFIG.PIN.USER), getPin(CONFIG.PIN.PASS)]);
+    if ($("user").value.trim() === u && $("pass").value === p){
+      sessionStorage.setItem("sf_login","1");
+      sessionStorage.setItem("sf_user", u);
+      showMsg("เข้าสู่ระบบสำเร็จ ✔", "ok");
+      setTimeout(()=> location.replace("dashboard.html"), 600);
+      return;
+    }
+    showMsg("ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง", "err");
+    $("resetLink").style.display = "inline-block";   // คลิกพลาด → ย้อนกลับ/กรอกใหม่
+  }catch(err){
+    console.error(err);
+    showMsg(err instanceof TypeError
+      ? "ติดต่อเซิร์ฟเวอร์ Blynk ไม่ได้ (ตรวจอินเทอร์เน็ต/เปิดไฟล์ผ่านเบราว์เซอร์ปกติ) : " + err.message
+      : "Blynk ตอบกลับ: " + err.message, "err");
+  }
+  btn.disabled = false; btn.textContent = "เข้าสู่ระบบ";
+});
+
+// ปุ่มย้อนกลับหน้าแรก (ล้างฟอร์ม)
+$("resetLink").addEventListener("click", () => {
+  $("loginForm").reset(); showMsg("", ""); $("resetLink").style.display="none"; $("user").focus();
+});
+</script>
+</body>
+</html>

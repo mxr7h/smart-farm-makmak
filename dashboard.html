@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>แดชบอร์ด | Smart Farm</title>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="ic">🌱</span> Smart Farm</div>
+  <div class="top-right">
+    <div class="conn"><span class="dot" id="dot"></span><span id="connTxt">กำลังเชื่อมต่อ...</span></div>
+    <button class="btn btn-ghost" id="logout">ออกจากระบบ</button>
+  </div>
+</header>
+
+<main>
+  <div class="hello">
+    <h2>สวัสดี, <span id="who">ผู้ใช้</span> 👋</h2>
+    <p>ภาพรวมสถานะฟาร์มแบบเรียลไทม์</p>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="icon">💡</div>
+      <div class="label">LED1 · ไฟ (V3)</div>
+      <div class="status" id="st1"><span class="led"></span><span class="t">ปิด</span></div>
+    </div>
+    <div class="card">
+      <div class="icon">💧</div>
+      <div class="label">LED2 · ปั๊มน้ำ (V0)</div>
+      <div class="status" id="st2"><span class="led"></span><span class="t">ปิด</span></div>
+    </div>
+    <div class="card">
+      <div class="icon">🌡️</div>
+      <div class="label">Temp1 · อุณหภูมิ (V1)</div>
+      <div class="value"><span id="temp">--</span> <small>°C</small></div>
+      <div class="bar" id="tempBar"><i></i></div>
+    </div>
+    <div class="card">
+      <div class="icon">💦</div>
+      <div class="label">Humidity · ความชื้น (V2)</div>
+      <div class="value"><span id="hum">--</span> <small>%</small></div>
+      <div class="bar"><i id="humFill"></i></div>
+    </div>
+  </div>
+  <p class="updated" id="updated">รอข้อมูล...</p>
+</main>
+
+<script src="config.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+
+// ป้องกันเข้าหน้านี้โดยไม่ได้ล็อกอิน → กลับหน้าแรก
+if (sessionStorage.getItem("sf_login") !== "1") location.replace("index.html");
+$("who").textContent = sessionStorage.getItem("sf_user") || "ผู้ใช้";
+
+// ออกจากระบบ → กลับหน้าแรก
+$("logout").addEventListener("click", () => {
+  sessionStorage.clear();
+  location.replace("index.html");
+});
+
+const isOn = v => ["1","true","on"].includes(String(v).toLowerCase()) || Number(v) > 0;
+const clamp = (n,a,b) => Math.min(b, Math.max(a, n));
+
+function setStatus(id, v){
+  const el = $(id), on = isOn(v);
+  el.classList.toggle("on", on);
+  el.querySelector(".t").textContent = on ? "เปิด" : "ปิด";
+}
+
+async function refresh(){
+  const P = CONFIG.PIN;
+  const url = `${CONFIG.BLYNK_SERVER}/external/api/get?token=${CONFIG.BLYNK_TOKEN}&${P.LED1}&${P.LED2}&${P.TEMP}&${P.HUMID}`;
+  try{
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("HTTP " + res.status + ": " + (await res.text()).slice(0,120));
+    const d = await res.json();
+    setStatus("st1", d[P.LED1]);
+    setStatus("st2", d[P.LED2]);
+
+    const t = parseFloat(d[P.TEMP]), h = parseFloat(d[P.HUMID]);
+    $("temp").textContent = isNaN(t) ? "--" : t.toFixed(1);
+    $("hum").textContent  = isNaN(h) ? "--" : h.toFixed(0);
+    $("tempBar").classList.toggle("hot", t >= 35);
+    $("tempBar").firstElementChild.style.width = clamp(isNaN(t)?0:t/50*100,0,100) + "%";
+    $("humFill").style.width = clamp(isNaN(h)?0:h,0,100) + "%";
+
+    $("dot").className = "dot on"; $("connTxt").textContent = "ออนไลน์";
+    $("updated").textContent = "อัปเดตล่าสุด: " + new Date().toLocaleTimeString("th-TH");
+  }catch(e){
+    $("dot").className = "dot off"; $("connTxt").textContent = "ออฟไลน์";
+    console.error(e);
+    $("updated").textContent = "เชื่อมต่อไม่ได้: " + e.message;
+  }
+}
+refresh();
+setInterval(refresh, CONFIG.REFRESH_MS);
+</script>
+</body>
+</html>
